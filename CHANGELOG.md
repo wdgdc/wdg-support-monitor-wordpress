@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix the **View details** link on the Plugins screen, which showed "Plugin not found" because WordPress asked wordpress.org for this plugin. A `plugins_api` filter now serves the popup from the update server's `info.json`, with the plugin description and the bundled changelog. If the update server can't be reached, it uses the local plugin headers.
+- Raise the default tested-up-to WordPress version from 6.9.4 to 7.1.5, now set once in `Core::TESTED_WP_VERSION`.
+- Expand the plugin description to say what the monitor reports.
+
 ## 1.1.4
 
 - Report installed themes in the addons payload with type `theme`: stylesheet slug, Name header, installed version, the available update from the `update_themes` transient, and `active` for the current theme and its parent. On multisite, any theme in use on a subsite also counts as active.

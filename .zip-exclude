@@ -9,3 +9,7 @@ composer.lock
 .DS_Store
 .build-plugin.php
 .zip-plugin.php
+.cache/*
+.claude/*
+tickets/*
+wdg-support-monitor-*/*

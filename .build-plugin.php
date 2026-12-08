@@ -26,7 +26,7 @@ $template = <<<END
  * 
  * Plugin Name: WDG Support Monitor
  * Version: %s
- * Description: Monitors site status for support.
+ * Description: Sends a regular status report for this site to WDG's support monitor, including the installed WordPress core, plugin, and theme versions and any available updates.
  * Author: WDG - The Web Development Group
  * Author URI: https://www.webdevelopmentgroup.com
  * Text Domain: wdg-support-monitor

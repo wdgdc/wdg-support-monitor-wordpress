@@ -48,7 +48,7 @@ Fields read from each entry:
 | `name`, `slug`, `author`, `author_profile` | yes | `slug` must be `wdg-support-monitor` |
 | `version` | yes | Compared with the installed `Version:` header |
 | `download_url` | yes | Used for both `url` and `package` |
-| `tested` | no | Defaults to `6.9.4` |
+| `tested` | no | Defaults to `Core::TESTED_WP_VERSION` (`7.1.5`) |
 | `requires_php` | no | Defaults to `8.1` |
 | `sections.screenshots` | no | |
 
