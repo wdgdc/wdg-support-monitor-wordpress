@@ -21,6 +21,11 @@ class Core {
 	 * @access public
 	 */
 	const UPDATE_INFO_FILE_URL = 'https://plugins.wdg.dev/info.json';
+
+	/**
+	 * WordPress version the plugin is tested up to, used when info.json has no `tested` field
+	 */
+	const TESTED_WP_VERSION = '7.1.5';
 	
 
 	/**
@@ -174,7 +179,7 @@ class Core {
 		$update->author = $remote->author ?? '';
 		$update->author_profile = $remote->author_profile ?? '';
 		$update->version = $remote->version;
-		$update->tested = $remote->tested ?? '6.9.4';
+		$update->tested = $remote->tested ?? self::TESTED_WP_VERSION;
 		$update->requires_php = $remote->requires_php ?? '8.1';
 		$update->url = $remote->download_url ?? '';
 		$update->package = $remote->download_url ?? '';
@@ -220,7 +225,7 @@ class Core {
 		$info->author_profile = $author_profile;
 		$info->homepage       = $author_profile;
 		$info->requires_php   = $remote->requires_php ?? '8.1';
-		$info->tested         = $remote->tested ?? '6.9.4';
+		$info->tested         = $remote->tested ?? self::TESTED_WP_VERSION;
 		$info->download_link  = $remote->download_url ?? '';
 		$info->sections       = array(
 			'description' => '<p>' . esc_html( $headers['Description'] ?? 'Monitors site status for support.' ) . '</p>',
