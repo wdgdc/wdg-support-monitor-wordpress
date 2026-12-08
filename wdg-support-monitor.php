@@ -4,7 +4,7 @@
  * 
  * Plugin Name: WDG Support Monitor
  * Version: 1.1.4
- * Description: Sends a signed status report for this site to WDG's support monitor twice a day: the WordPress core version and any available update, each installed plugin, MU-plugin, drop-in, and theme with its version, available update, and active state, and the PHP and Wikit Core versions. Reports go to the endpoint set in WDG_SUPPORT_MONITOR_API_ENDPOINT.
+ * Description: Sends a regular status report for this site to WDG's support monitor, including the installed WordPress core, plugin, and theme versions and any available updates.
  * Author: WDG - The Web Development Group
  * Author URI: https://www.webdevelopmentgroup.com
  * Text Domain: wdg-support-monitor
