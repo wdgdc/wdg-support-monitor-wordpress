@@ -7,7 +7,10 @@ concurrency:
 on:
   release:
     types: [published]
-    
+
+env:
+  PLUGIN_SLUG: wdg-support-monitor
+
 jobs:
   build:
     permissions:
@@ -20,7 +23,6 @@ jobs:
       - name: "Environment Variable Setup"
         id: vars
         run: |
-          echo "PLUGIN_SLUG=wdg-support-monitor" >> $GITHUB_ENV
           echo "PRETTY_VERSION=${GITHUB_REF_NAME/v/}" >> $GITHUB_ENV
           echo "version=${GITHUB_REF_NAME/v/}" >> $GITHUB_OUTPUT
 
@@ -28,11 +30,28 @@ jobs:
         uses: actions/checkout@v6
         with:
           path: repo
+          fetch-depth: 0
+
+      - name: "Check Version"
+        working-directory: repo
+        run: .github/scripts/check-version.sh "$PRETTY_VERSION"
+
+      - name: "Check Release Is on master"
+        working-directory: repo
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::The release tag points at a commit that is not on master. Merge first, then release from master."
+            exit 1
+          fi
+
+      - name: "Lint PHP"
+        working-directory: repo
+        run: find wdg-support-monitor.php src -name '*.php' -print0 | xargs -0 -n1 php -l
 
       - name: "Create Build Directory"
         run: |
-          mkdir -p build/${{ env.PLUGIN_SLUG }}
-          rsync -a repo/ build/${{ env.PLUGIN_SLUG }}/ \
+          mkdir -p "build/${PLUGIN_SLUG}"
+          rsync -a repo/ "build/${PLUGIN_SLUG}/" \
             --exclude='.git/' \
             --exclude='.github/' \
             --exclude='node_modules/' \
@@ -44,29 +63,23 @@ jobs:
             --exclude='package-lock.json' \
             --exclude='webpack.config.js'
 
+      # The deploy job holds the WDG Dev key, so this job runs Composer directly instead of a third-party action.
       - name: "Composer Install"
-        uses: php-actions/composer@v6
+        working-directory: build/${{ env.PLUGIN_SLUG }}
+        run: composer install --no-dev --optimize-autoloader --no-interaction
         env:
           COMPOSER_ROOT_VERSION: ${{ env.PRETTY_VERSION }}
-        with:
-          args: --optimize-autoloader --no-dev
-          working_dir: build/${{ env.PLUGIN_SLUG }}
 
-      - name: "Composer Build Plugin"
-        uses: php-actions/composer@v6
-        env:
-          COMPOSER_ROOT_VERSION: ${{ env.PRETTY_VERSION }}
-        with:
-          command: build-plugin
-          working_dir: build/${{ env.PLUGIN_SLUG }}
-
+      # The version comes from the release tag: pass it through env, never ${{ }} inside run.
       - name: "Zip Plugin"
         working-directory: build
         run: |
-          zip -r ${{ env.PLUGIN_SLUG }}-${{ env.PRETTY_VERSION }}.zip ${{ env.PLUGIN_SLUG }} -x \
-            "${{ env.PLUGIN_SLUG }}/composer.json" \
-            "${{ env.PLUGIN_SLUG }}/composer.lock" \
-            "${{ env.PLUGIN_SLUG }}/.*"
+          zip -r "${PLUGIN_SLUG}-${PLUGIN_VERSION}.zip" "$PLUGIN_SLUG" -x \
+            "${PLUGIN_SLUG}/composer.json" \
+            "${PLUGIN_SLUG}/composer.lock" \
+            "${PLUGIN_SLUG}/.*"
+        env:
+          PLUGIN_VERSION: ${{ env.PRETTY_VERSION }}
 
       - name: "Upload Zip"
         working-directory: repo
@@ -77,18 +90,60 @@ jobs:
           RELEASE: ${{ github.ref_name }}
           ZIP_PATH: ${{ github.workspace }}/build/${{ env.PLUGIN_SLUG }}-${{ env.PRETTY_VERSION }}.zip
 
-      - name: "Upload Zip to WDG Dev"
+      - name: "Save Zip for Deploy"
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-zip
+          path: build/${{ env.PLUGIN_SLUG }}-${{ env.PRETTY_VERSION }}.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: "Upload Zip to WDG Dev"
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      PLUGIN_VERSION: ${{ needs.build.outputs.version }}
+      WDGDEV_HOST: ${{ vars.WDGDEV_HOST }}
+      REMOTE_PLUGINS_DIR: /var/www/html/plugins
+    steps:
+      - name: "Download Zip"
+        uses: actions/download-artifact@v4
+        with:
+          name: plugin-zip
+
+      - name: "Set Up SSH"
         run: |
           set -eu
+          if [ -z "$WDGDEV_KNOWN_HOSTS" ]; then
+            echo "::error::The WDGDEV_KNOWN_HOSTS variable is not set."
+            exit 1
+          fi
           mkdir -p ~/.ssh
-          ssh-keyscan -t rsa ${{ vars.WDGDEV_HOST }} > ~/.ssh/known_hosts
-          echo "${{ secrets.WDGDEV_SSH_KEY }}" > ~/.ssh/id_rsa
+          echo "$WDGDEV_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          echo "$WDGDEV_SSH_KEY" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
-          scp -i ~/.ssh/id_rsa build/${{ env.PLUGIN_SLUG }}-${{ env.PRETTY_VERSION }}.zip developer@${{ vars.WDGDEV_HOST }}:/var/www/html/plugins/${{ env.PLUGIN_SLUG }}-${{ env.PRETTY_VERSION }}.zip
+        env:
+          WDGDEV_KNOWN_HOSTS: ${{ vars.WDGDEV_KNOWN_HOSTS }}
+          WDGDEV_SSH_KEY: ${{ secrets.WDGDEV_SSH_KEY }}
+
+      # Sites download this file through Cloudflare, so never rewrite a published zip in place.
+      - name: "Upload Zip"
+        run: |
+          set -eu
+          ZIP_NAME="${PLUGIN_SLUG}-${PLUGIN_VERSION}.zip"
+          REMOTE="${REMOTE_PLUGINS_DIR}/${ZIP_NAME}"
+          if ssh -i ~/.ssh/id_rsa "developer@${WDGDEV_HOST}" "test -e '${REMOTE}'"; then
+            echo "::error::${REMOTE} already exists on WDG Dev. Release a new version instead of replacing a published zip."
+            exit 1
+          fi
+          scp -i ~/.ssh/id_rsa "$ZIP_NAME" "developer@${WDGDEV_HOST}:${REMOTE}.tmp"
+          ssh -i ~/.ssh/id_rsa "developer@${WDGDEV_HOST}" "mv '${REMOTE}.tmp' '${REMOTE}'"
 
   update-info-json:
     name: "Update info.json"
-    needs: build
+    needs: [build, deploy]
     if: ${{ !github.event.release.prerelease }}
     uses: ./.github/workflows/update-info-json.yml
     with:

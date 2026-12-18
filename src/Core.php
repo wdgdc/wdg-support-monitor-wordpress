@@ -29,31 +29,17 @@ class Core {
 	
 
 	/**
+	 * Plugin version. Must match the Version header in wdg-support-monitor.php and the release tag.
+	 */
+	const VERSION = '1.1.4';
+
+	/**
 	 * Version of the package/plugin
 	 *
-	 * @return string Package version number or the current time (for cache busting).
+	 * @return string
 	 */
 	public static function version() {
-		static $version;
-		if ( ! isset( $version ) ) {
-			$version = (string) time();
-			if ( function_exists( '\get_plugin_data' ) && defined( 'WP_PLUGIN_DIR' ) && file_exists( WP_PLUGIN_DIR . '/' . self::SLUG . '/' . self::SLUG . '.php' ) ) {
-				$plugin_data = \get_plugin_data( WP_PLUGIN_DIR . '/' . self::SLUG . '/' . self::SLUG . '.php' );
-				if ( ! empty( $plugin_data['Version'] ) ) {
-					$version = $plugin_data['Version'];
-					return $version;
-				}
-			}
-			
-			if ( class_exists( '\Composer\InstalledVersions' ) && \Composer\InstalledVersions::isInstalled( self::PACKAGE ) ) {
-				$pretty_version = \Composer\InstalledVersions::getPrettyVersion( self::PACKAGE );
-				if ( isset( $pretty_version ) ) {
-					$version = $pretty_version;
-					return $version;
-				}
-			}
-		}
-		return $version;
+		return self::VERSION;
 	}
 
 	/**
@@ -133,15 +119,33 @@ class Core {
 
 		$remote = json_decode( wp_remote_retrieve_body( $response ) );
 
+		// A non-string version reaches version_compare() here and in WordPress core, which throws on PHP 8.
+		$is_valid = function ( $entry ) {
+			return is_object( $entry )
+				&& isset( $entry->version, $entry->download_url )
+				&& is_string( $entry->version ) && '' !== $entry->version
+				&& is_string( $entry->download_url ) && '' !== $entry->download_url;
+		};
+
 		// get latest version if array
-		if ( is_array( $remote ) && ! empty( $remote ) ) {
-			$remote = array_reduce( $remote, function( $latest, $version ) {
-				return version_compare( $version->version, $latest->version ) > 0 ? $version : $latest;
-			}, $remote[0] );
+		if ( is_array( $remote ) ) {
+			$remote = array_reduce( array_filter( $remote, $is_valid ), function( $latest, $entry ) {
+				return null === $latest || version_compare( $entry->version, $latest->version ) > 0 ? $entry : $latest;
+			}, null );
 		}
 
-		if ( ! is_object( $remote ) || empty( $remote->version ) ) {
+		if ( ! $is_valid( $remote ) ) {
 			return null;
+		}
+
+		foreach ( [ 'tested', 'requires_php', 'name', 'slug', 'author', 'author_profile' ] as $field ) {
+			if ( isset( $remote->$field ) ) {
+				if ( is_scalar( $remote->$field ) ) {
+					$remote->$field = (string) $remote->$field;
+				} else {
+					unset( $remote->$field );
+				}
+			}
 		}
 
 		\wp_cache_set( self::SLUG . '-remote-info', $remote, 'plugins', HOUR_IN_SECONDS * 12 );
@@ -164,6 +168,12 @@ class Core {
 	public function plugin_info( $update, $plugin_data, $plugin_file, $locales ) {
 
 		if ( $plugin_file !== str_replace( '/src', '/wdg-support-monitor.php', plugin_basename( __DIR__ ) ) ) {
+			return $update;
+		}
+
+		// WordPress unpacks the zip into wdg-support-monitor/ and deletes the old folder, so a copy in
+		// any other folder would end up deactivated after the update.
+		if ( dirname( $plugin_file ) !== self::SLUG ) {
 			return $update;
 		}
 

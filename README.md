@@ -118,16 +118,13 @@ Available subcommands:
 
 ## Update Behavior
 
-Packaged plugin builds include a generated `wdg-support-monitor.php` file with:
+The plugin file `wdg-support-monitor.php` carries `Update URI: https://plugins.wdg.dev`, and the plugin fetches release metadata from `https://plugins.wdg.dev/info.json`.
 
-- `Update URI: https://plugins.wdg.dev`
-- remote release metadata fetched from `https://plugins.wdg.dev/info.json`
-
-This update flow is intended for the packaged standard plugin install. Composer and MU-plugin installs should continue to use Composer-based dependency management instead of the plugin zip update path.
+This update flow is only for the packaged plugin zip in the `wdg-support-monitor` folder. The plugin file registers the update check only when the plugin has `vendor/` and no `composer.json`, which is true only for the zip, so developer checkouts are never replaced by a zip update. Composer and MU-plugin installs update through Composer. See `docs/DEPLOYMENT.md` for details.
 
 ## Development Notes
 
-- `wdg-support-monitor.php` is a generated file. Rebuild it with `composer build-plugin` or `php .build-plugin.php [version]`.
+- `wdg-support-monitor.php` is committed as-is. Its `Version:` header must match `Core::VERSION`; the "Version Check" workflow enforces this.
 - Composer autoloading uses `autoload.files` to boot `src/index.php`.
 - The WP-CLI command is registered in `src/index.php`.
 - The monitoring logic lives in `src/Monitor.php`.
