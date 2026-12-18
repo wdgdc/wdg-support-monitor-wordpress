@@ -14,9 +14,9 @@ Both channels are driven by a git tag in the form `vX.Y.Z`. Publishing a GitHub 
 ```
 GitHub release published (tag vX.Y.Z)
   -> .github/workflows/release-zip.yml
-       1. rsync repo into build/wdg-support-monitor (drops .git, .github, vendor, *.zip, ...)
-       2. composer install --no-dev --optimize-autoloader   (COMPOSER_ROOT_VERSION=X.Y.Z)
-       3. composer build-plugin                              (regenerates wdg-support-monitor.php with Version: X.Y.Z)
+       1. check-version.sh X.Y.Z                             (fails unless the committed version is X.Y.Z)
+       2. rsync repo into build/wdg-support-monitor (drops .git, .github, vendor, *.zip, ...)
+       3. composer install --no-dev --optimize-autoloader   (COMPOSER_ROOT_VERSION=X.Y.Z)
        4. zip as wdg-support-monitor-X.Y.Z.zip               (excludes composer.json, composer.lock, dotfiles)
        5. gh release upload -> attaches the zip to the GitHub release
        6. scp -> developer@$WDGDEV_HOST:/var/www/html/plugins/wdg-support-monitor-X.Y.Z.zip
@@ -29,13 +29,14 @@ GitHub release published (tag vX.Y.Z)
 
 ### Version resolution
 
-The version in the zip comes from the tag, not from the committed files:
+The version is committed in two places, and the zip ships them as-is:
 
-- The workflow strips the `v` from the tag (`${GITHUB_REF_NAME/v/}`) and passes the result as `COMPOSER_ROOT_VERSION`.
-- `composer build-plugin` runs `.build-plugin.php` with no argument, so it calls `Core::version()`. Outside WordPress that falls through to `Composer\InstalledVersions::getPrettyVersion()`, which returns `COMPOSER_ROOT_VERSION`.
-- `.build-plugin.php` then writes the `Version:` header into `wdg-support-monitor.php`.
+- The `Version:` header in `wdg-support-monitor.php`
+- `Core::VERSION` in `src/Core.php`
 
-The bash substitution removes the first `v` anywhere in the tag, so stick to `vX.Y.Z` or `X.Y.Z` tag names.
+`.github/scripts/check-version.sh` fails when they disagree. The "Version Check" workflow runs it on every pull request and push to `master`, and "Release Zip" runs it with the tag's version, so a release fails unless the tag matches both.
+
+The workflow strips the `v` from the tag with `${GITHUB_REF_NAME/v/}`, which removes the first `v` anywhere in the tag, so stick to `vX.Y.Z` or `X.Y.Z` tag names.
 
 ### Self-update on installed sites
 
@@ -65,20 +66,13 @@ Example entry:
 }
 ```
 
-Composer and MU-plugin installs do not use this path. The `Update URI` header lives only in the generated plugin file, and those installs load `vendor/autoload.php` directly.
+Composer and MU-plugin installs do not use this path. They boot through `src/index.php` and never load `wdg-support-monitor.php`. The plugin file starts `Core`, which registers the update check, only when the plugin has its own `vendor/autoload.php`, which is true only for the release zip.
 
 ## Cutting a release
 
 1. **Update the changelog.** Move the entries under `## Unreleased` in `CHANGELOG.md` into a new `## X.Y.Z` heading. Leave an empty `## Unreleased` heading at the top.
 
-2. **Regenerate the plugin file.** CI regenerates it anyway, but keep the committed copy in sync so the repo matches what ships:
-
-   ```bash
-   composer install
-   composer build-plugin X.Y.Z
-   ```
-
-   Confirm `wdg-support-monitor.php` shows `Version: X.Y.Z`.
+2. **Bump the version.** Set `Version: X.Y.Z` in `wdg-support-monitor.php` and `const VERSION = 'X.Y.Z';` in `src/Core.php`. The "Version Check" workflow fails the PR if they differ.
 
 3. **Merge to `master`.** Open a PR from the feature branch, get it reviewed, and merge. Releases are cut from `master`.
 
@@ -106,10 +100,11 @@ Set these in the GitHub repo settings under Secrets and variables > Actions:
 | Name | Kind | Purpose |
 | --- | --- | --- |
 | `WDGDEV_HOST` | variable | Hostname of the WDG Dev server that hosts plugin zips |
+| `WDGDEV_KNOWN_HOSTS` | variable | That server's host keys in `known_hosts` format |
 | `WDGDEV_SSH_KEY` | secret | Private key for the `developer` user on that host |
 | `GITHUB_TOKEN` | built in | Uploads the zip to the release (job has `contents: write`) |
 
-The host key is collected with `ssh-keyscan` on every run rather than pinned.
+The workflows write `WDGDEV_KNOWN_HOSTS` to `known_hosts` and fail if it is empty. To fill it, run `ssh-keyscan <host>` and check the fingerprints (`ssh-keygen -lf <file>`) against a known-good copy, such as your own `~/.ssh/known_hosts`. Update it if the server's host keys change.
 
 ## Local test builds
 
@@ -117,11 +112,10 @@ To build a zip without publishing a release:
 
 ```bash
 composer install --no-dev --optimize-autoloader
-composer build-plugin X.Y.Z-test
 composer zip-plugin X.Y.Z-test
 ```
 
-`zip-plugin` zips the working directory using `.zip-exclude`. Unlike the CI build, the files sit at the root of the archive instead of inside a `wdg-support-monitor/` folder, so unzip it into `wp-content/plugins/wdg-support-monitor/` by hand rather than uploading it through wp-admin. Run `composer install` again afterward to restore dev dependencies, and `composer build-plugin` with the real version so you don't commit a test version header.
+`zip-plugin` zips the working directory using `.zip-exclude`. The argument only names the zip file; the plugin inside reports the committed version. Unlike the CI build, the files sit at the root of the archive instead of inside a `wdg-support-monitor/` folder, so unzip it into `wp-content/plugins/wdg-support-monitor/` by hand rather than uploading it through wp-admin. Run `composer install` again afterward to restore dev dependencies.
 
 Zip files are gitignored.
 

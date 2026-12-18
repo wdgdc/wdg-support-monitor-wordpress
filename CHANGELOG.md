@@ -5,6 +5,9 @@
 - Fix the **View details** link on the Plugins screen, which showed "Plugin not found" because WordPress asked wordpress.org for this plugin. A `plugins_api` filter now serves the popup from the update server's `info.json`, with the plugin description and the bundled changelog. If the update server can't be reached, it uses the local plugin headers.
 - Raise the default tested-up-to WordPress version from 6.9.4 to 7.1.5, now set once in `Core::TESTED_WP_VERSION`.
 - Expand the plugin description to say what the monitor reports.
+- Commit `wdg-support-monitor.php` as a static file instead of generating it at release time. `Core::VERSION` holds the same version, a "Version Check" workflow fails when they differ, and "Release Zip" fails when the tag doesn't match. Removes `.build-plugin.php` and the `build-plugin` Composer script.
+- Start the self-update check only when the plugin has its own `vendor/`, so a Composer-managed copy never offers the zip update.
+- Release workflows pass the tag-derived version and the WDG Dev host to shell commands through environment variables, and write the pinned host keys in the `WDGDEV_KNOWN_HOSTS` variable to `known_hosts` instead of trusting `ssh-keyscan` during the run.
 
 ## 1.1.4
 

@@ -1,0 +1,17 @@
+name: "Version Check"
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  check:
+    name: "Version Check"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v6
+
+      - name: "Bootstrap header matches Core::VERSION"
+        run: .github/scripts/check-version.sh

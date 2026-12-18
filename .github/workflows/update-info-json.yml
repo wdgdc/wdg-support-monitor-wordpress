@@ -32,6 +32,7 @@ jobs:
       INFO_URL: https://plugins.wdg.dev/info.json
       REMOTE_INFO_PATH: /var/www/html/info.json
       REMOTE_PLUGINS_DIR: /var/www/html/plugins
+      WDGDEV_HOST: ${{ vars.WDGDEV_HOST }}
     steps:
       - name: "Validate Version"
         run: |
@@ -47,15 +48,22 @@ jobs:
       - name: "Set Up SSH"
         run: |
           set -eu
+          if [ -z "$WDGDEV_KNOWN_HOSTS" ]; then
+            echo "::error::The WDGDEV_KNOWN_HOSTS variable is not set."
+            exit 1
+          fi
           mkdir -p ~/.ssh
-          ssh-keyscan -t rsa ${{ vars.WDGDEV_HOST }} > ~/.ssh/known_hosts
-          echo "${{ secrets.WDGDEV_SSH_KEY }}" > ~/.ssh/id_rsa
+          echo "$WDGDEV_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          echo "$WDGDEV_SSH_KEY" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
+        env:
+          WDGDEV_KNOWN_HOSTS: ${{ vars.WDGDEV_KNOWN_HOSTS }}
+          WDGDEV_SSH_KEY: ${{ secrets.WDGDEV_SSH_KEY }}
 
       - name: "Check Zip Exists on WDG Dev"
         run: |
           set -eu
-          if ! ssh -i ~/.ssh/id_rsa developer@${{ vars.WDGDEV_HOST }} "test -f '${REMOTE_PLUGINS_DIR}/${ZIP_NAME}'"; then
+          if ! ssh -i ~/.ssh/id_rsa "developer@${WDGDEV_HOST}" "test -f '${REMOTE_PLUGINS_DIR}/${ZIP_NAME}'"; then
             echo "::error::${REMOTE_PLUGINS_DIR}/${ZIP_NAME} not found on WDG Dev. Run the Release Zip workflow first."
             exit 1
           fi
@@ -88,8 +96,8 @@ jobs:
         run: |
           set -eu
           # Upload to a temp file and move it into place so sites never read a partial file.
-          scp -i ~/.ssh/id_rsa info.json developer@${{ vars.WDGDEV_HOST }}:"${REMOTE_INFO_PATH}.tmp"
-          ssh -i ~/.ssh/id_rsa developer@${{ vars.WDGDEV_HOST }} "mv '${REMOTE_INFO_PATH}.tmp' '${REMOTE_INFO_PATH}'"
+          scp -i ~/.ssh/id_rsa info.json "developer@${WDGDEV_HOST}:${REMOTE_INFO_PATH}.tmp"
+          ssh -i ~/.ssh/id_rsa "developer@${WDGDEV_HOST}" "mv '${REMOTE_INFO_PATH}.tmp' '${REMOTE_INFO_PATH}'"
 
       - name: "Verify"
         run: |

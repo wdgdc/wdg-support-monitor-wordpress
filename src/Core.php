@@ -29,31 +29,17 @@ class Core {
 	
 
 	/**
+	 * Plugin version. Must match the Version header in wdg-support-monitor.php and the release tag.
+	 */
+	const VERSION = '1.1.4';
+
+	/**
 	 * Version of the package/plugin
 	 *
-	 * @return string Package version number or the current time (for cache busting).
+	 * @return string
 	 */
 	public static function version() {
-		static $version;
-		if ( ! isset( $version ) ) {
-			$version = (string) time();
-			if ( function_exists( '\get_plugin_data' ) && defined( 'WP_PLUGIN_DIR' ) && file_exists( WP_PLUGIN_DIR . '/' . self::SLUG . '/' . self::SLUG . '.php' ) ) {
-				$plugin_data = \get_plugin_data( WP_PLUGIN_DIR . '/' . self::SLUG . '/' . self::SLUG . '.php' );
-				if ( ! empty( $plugin_data['Version'] ) ) {
-					$version = $plugin_data['Version'];
-					return $version;
-				}
-			}
-			
-			if ( class_exists( '\Composer\InstalledVersions' ) && \Composer\InstalledVersions::isInstalled( self::PACKAGE ) ) {
-				$pretty_version = \Composer\InstalledVersions::getPrettyVersion( self::PACKAGE );
-				if ( isset( $pretty_version ) ) {
-					$version = $pretty_version;
-					return $version;
-				}
-			}
-		}
-		return $version;
+		return self::VERSION;
 	}
 
 	/**
