@@ -6,8 +6,15 @@
 - Raise the default tested-up-to WordPress version from 6.9.4 to 7.1.5, now set once in `Core::TESTED_WP_VERSION`.
 - Expand the plugin description to say what the monitor reports.
 - Commit `wdg-support-monitor.php` as a static file instead of generating it at release time. `Core::VERSION` holds the same version, a "Version Check" workflow fails when they differ, and "Release Zip" fails when the tag doesn't match. Removes `.build-plugin.php` and the `build-plugin` Composer script.
-- Start the self-update check only when the plugin has its own `vendor/`, so a Composer-managed copy never offers the zip update.
+- Start the self-update check only when the plugin has `vendor/` and no `composer.json`, which is true only for the release zip, so a Composer-managed copy or a developer checkout is never replaced by a zip update.
+- Offer updates only to a copy in the `wdg-support-monitor` folder. WordPress installs updates there and deletes the old folder, which left a copy in any other folder deactivated.
+- Show an admin notice when `vendor/autoload.php` is missing, instead of activating silently.
+- Ignore `info.json` entries whose `version` or `download_url` is not a non-empty string, and drop non-scalar `tested` and `requires_php` values, so a malformed file cannot break update screens.
+- Add a `Requires PHP: 8.1` header to the plugin file. "Update info.json" now copies it into `requires_php`.
 - Release workflows pass the tag-derived version and the WDG Dev host to shell commands through environment variables, and write the pinned host keys in the `WDGDEV_KNOWN_HOSTS` variable to `known_hosts` instead of trusting `ssh-keyscan` during the run.
+- Upload to WDG Dev from a separate job that holds the deploy key and runs no third-party actions, and run `composer install` directly. The upload refuses to replace a published zip and goes through a temp name.
+- Fail releases whose tag is not on `master`, and lint PHP in "Release Zip" and "Version Check".
+- "Update info.json" fails on fetch errors other than a 404, never moves `info.json` to a lower version on the release path, and reports an SSH failure separately from a missing zip.
 
 ## 1.1.4
 

@@ -15,3 +15,6 @@ jobs:
 
       - name: "Bootstrap header matches Core::VERSION"
         run: .github/scripts/check-version.sh
+
+      - name: "Lint PHP"
+        run: find wdg-support-monitor.php src -name '*.php' -print0 | xargs -0 -n1 php -l

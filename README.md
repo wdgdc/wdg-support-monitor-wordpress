@@ -120,7 +120,7 @@ Available subcommands:
 
 The plugin file `wdg-support-monitor.php` carries `Update URI: https://plugins.wdg.dev`, and the plugin fetches release metadata from `https://plugins.wdg.dev/info.json`.
 
-This update flow is only for the packaged plugin zip. The plugin file registers the update check only when the plugin has its own `vendor/`, which only the zip ships. Composer and MU-plugin installs update through Composer.
+This update flow is only for the packaged plugin zip in the `wdg-support-monitor` folder. The plugin file registers the update check only when the plugin has `vendor/` and no `composer.json`, which is true only for the zip, so developer checkouts are never replaced by a zip update. Composer and MU-plugin installs update through Composer. See `docs/DEPLOYMENT.md` for details.
 
 ## Development Notes
 
